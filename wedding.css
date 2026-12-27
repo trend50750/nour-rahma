@@ -83,3 +83,4 @@ body{background:var(--cream);color:var(--ink);font-size:17px}
 
 .nr-sync{width:min(94%,1080px);display:flex;justify-content:space-between;align-items:center;margin:-10px auto 14px;font-size:14px;color:#415e50;gap:8px}
 .nr-sync button{flex-shrink:0;color:#651b37;background:#f5e6ea;border:none;padding:7px 14px;border-radius:15px;font:700 14px Tajawal;cursor:pointer}
+.nr-sync.nr-off{background:#fff1dc;color:#713913;border-radius:12px;padding:8px 10px}.nr-off button{background:#671931;color:white}
