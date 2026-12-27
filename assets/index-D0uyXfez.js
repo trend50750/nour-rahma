@@ -221,42 +221,77 @@ function syncApply(next){
  }
 }
 let lastSyncEnd=0,syncFault=false
-function syncXHR(body){
+const formEndpoint='https://script.google.com/macros/s/AKfycbxWPCQjqp3jPOrWER46RTjScNIDhKxF5yCMU-UeEmsWr1GD0lDSixOUHhIMPNlJ0uKMRA/exec'
+function syncForm(body){
  return new Promise((resolve,reject)=>{
- const req=new XMLHttpRequest()
- req.open('POST',syncEndpoint,true)
- req.setRequestHeader('Content-Type','text/plain')
- req.withCredentials=false
- req.timeout=20000
- req.onerror=()=>reject(Error('network'))
- req.onabort=req.ontimeout=()=>reject(Error('timeout'))
- req.onload=()=>{
- if(req.status!==200)return reject(Error('HTTP '+req.status))
- try{resolve(JSON.parse(req.responseText))}catch{reject(Error('format'))}
+ const id=syncId()
+ const frame=document.createElement('iframe')
+ const form=document.createElement('form')
+ frame.name='nr'+id
+ frame.hidden=true
+ frame.setAttribute('aria-hidden','true')
+ frame.referrerPolicy='no-referrer'
+ form.action=formEndpoint
+ form.target=frame.name
+ form.method='POST'
+ form.hidden=true
+ form.acceptCharset='UTF-8'
+ for(const [name,value] of [['nrReceipt',id],['nrEnvelope',body]]){
+ const input=document.createElement('input')
+ input.type='hidden';input.name=name;input.value=value;form.append(input)
  }
- req.send(body)
+ const close=()=>{clearTimeout(timer);window.removeEventListener('message',receive);form.remove();frame.remove()}
+ function receive(event){
+ if(event.data?.nrReceipt!==id||!/^https:\/\/[a-z0-9-]+\.googleusercontent\.com$/.test(event.origin))return
+ let parent=event.source
+ for(let i=0;parent&&parent!==frame.contentWindow&&i<5;i++)parent=parent.parent
+ if(parent!==frame.contentWindow)return
+ try{
+ const raw=atob(event.data.packet)
+ const result=JSON.parse(new TextDecoder().decode(Uint8Array.from(raw,ch=>ch.charCodeAt(0))))
+ resolve(result)
+ }catch{reject(Error('format'))}
+ close()
+ }
+ const timer=setTimeout(()=>{close();reject(Error('frame'))},18000)
+ window.addEventListener('message',receive)
+ document.body.append(frame,form)
+ try{form.submit()}catch{close();reject(Error('frame'))}
  })
 }
+const bridgeCheck=new URLSearchParams(location.search).get('check')==='connection'
+let preferForm=/AppleWebKit/.test(navigator.userAgent)&&/Safari/.test(navigator.userAgent)&&!/Chrome|CriOS|FxiOS|EdgiOS|Android/.test(navigator.userAgent)
+let transportUsed=''
 async function syncTransport(payload){
  const body=syncJSON(payload)
- let timer
+ const viaForm=async()=>{const r=await syncForm(body);preferForm=true;transportUsed=' · B';return r}
+ const direct=async()=>{
+ const ctrl=new AbortController()
+ const timer=setTimeout(()=>ctrl.abort(),10000)
  try{
- const controller=new AbortController()
- timer=setTimeout(()=>controller.abort(),15000)
- const response=await fetch(syncEndpoint,{method:'POST',credentials:'omit',headers:{'Content-Type':'text/plain'},body,signal:controller.signal})
+ const response=await fetch(syncEndpoint,{method:'POST',credentials:'omit',headers:{'Content-Type':'text/plain'},body,signal:ctrl.signal})
  if(!response.ok)throw Error('HTTP '+response.status)
- return await response.json()
- }catch(error){
- if(typeof XMLHttpRequest==='undefined')throw error
- syncSay('الاتصال بطيء أو متعذّر · بنجرّب طريقة تانية…')
- return await syncXHR(body)
+ const r=await response.json()
+ transportUsed='';preferForm=false;return r
  }finally{clearTimeout(timer)}
+ }
+ if(bridgeCheck)return viaForm()
+ const first=preferForm?viaForm:direct,second=preferForm?direct:viaForm
+ try{return await first()}catch{
+ syncSay('بنجرب مسار الاتصال التاني…')
+ try{return await second()}catch{throw Error('both')}
+ }
 }
 async function syncRun(){
  if(syncRunning)return
  syncRunning=true
  try{
  const key=localStorage.getItem(syncAccess)
+ if(bridgeCheck){
+ const response=await syncTransport({key:key||'test',version:-1})
+ syncSay(response.state?'✓ اختبار القراءة ناجح · '+M(Object.values(response.state.data.items).filter(x=>x.d===1).length)+' محدد · B':response.error==='denied'?'اختبار الاتصال ناجح · الجهاز غير مربوط':'تعذر الاختبار')
+ return
+ }
  if(!key)return
  const saved=JSON.parse(localStorage.getItem(syncBase)||'null')
  const current=syncSnapshot()
@@ -272,16 +307,16 @@ async function syncRun(){
  window.dispatchEvent(new CustomEvent('nr-data',{detail:finalState.data}))
  localStorage.setItem(syncBase,syncJSON({version:reply.version,state:remote}))
  if(syncJSON(syncSnapshot())!==syncJSON(remote)){syncAgain=true;syncSay('بانتظار حفظ آخر تعديل')}
- else syncSay('✓ متزامن · '+M(Object.values(remote.data.items).filter(x=>x.d===1).length)+' محدد · '+new Date().toLocaleTimeString('ar-EG',{hour:'2-digit',minute:'2-digit'}))
+ else syncSay('✓ متزامن · '+M(Object.values(remote.data.items).filter(x=>x.d===1).length)+' محدد · '+new Date().toLocaleTimeString('ar-EG',{hour:'2-digit',minute:'2-digit'})+transportUsed)
  }catch(err){
  syncFault=true
- const reason=({network:'تعذر الاتصال بخدمة Google · NET',timeout:'انتهت مهلة الاتصال · TIME',format:'رد غير متوقع من الخدمة · DATA',busy:'الخدمة مشغولة · BUSY',limit:'المساحة السحابية ممتلئة · FULL'})[err.message]||({QuotaExceededError:'مساحة الجهاز ممتلئة · SPACE',SecurityError:'التخزين غير متاح · STORE',SyntaxError:'تعذر قراءة بيانات الجهاز · JSON'})[err.name]||'تعذرت المزامنة · '+(err.message?.startsWith('HTTP ')?err.message:err.name)
+ const reason=({frame:'تعذر فتح اتصال Google · FRAME',both:'تعذر المساران · BOTH',network:'تعذر الاتصال بخدمة Google · NET',timeout:'انتهت مهلة الاتصال · TIME',format:'رد غير متوقع من الخدمة · DATA',busy:'الخدمة مشغولة · BUSY',limit:'المساحة السحابية ممتلئة · FULL'})[err.message]||({QuotaExceededError:'مساحة الجهاز ممتلئة · SPACE',SecurityError:'التخزين غير متاح · STORE',SyntaxError:'تعذر قراءة بيانات الجهاز · JSON'})[err.name]||'تعذرت المزامنة · '+(err.message?.startsWith('HTTP ')?err.message:err.name)
  syncSay(reason+' · هنعيد المحاولة')
  }
  finally{lastSyncEnd=Date.now();syncRunning=false;if(syncAgain&&!syncFault){syncAgain=false;syncQueue()}}
 }
 window.addEventListener('pageshow',ev=>{if(ev.persisted)syncRun()});setTimeout(syncRun,450)
-setInterval(()=>{if(!document.hidden&&!syncRunning&&Date.now()-lastSyncEnd>=(syncFault?20000:7000))syncRun()},1000)
+setInterval(()=>{if(!bridgeCheck&&!document.hidden&&!syncRunning&&Date.now()-lastSyncEnd>=(syncFault?20000:7000))syncRun()},1000)
 window.addEventListener('online',syncRun)
 document.addEventListener('visibilitychange',()=>{if(!document.hidden||syncStatus.includes('بانتظار'))syncRun()})
 
