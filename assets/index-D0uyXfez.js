@@ -51,7 +51,7 @@ function nrTasks({full}){
  l.useEffect(()=>{const refresh=()=>setRows(nrLoad());window.addEventListener(nrKey,refresh);return()=>window.removeEventListener(nrKey,refresh)},[]);const save=r=>{localStorage.setItem(nrKey,JSON.stringify(r));setRows(r);syncQueue()}
  const sorted=rows.filter(x=>full?filter==='الكل'||(filter==='تمت'?x.done:filter==='المتبقي'?!x.done:x.who===filter):!x.done).sort((a,b)=>Number(a.done)-Number(b.done)||a.date.localeCompare(b.date))
  return nrEl('section',{className:'nr-box nr-tasks'},nrEl('div',{className:'nr-row'},nrEl('h2',null,full?'مهامنا':'أقرب المهام'),full?nrEl('small',null,rows.filter(x=>x.done).length+' / '+rows.length):nrLink('/tasks','nr-text','كل المهام ←')),
- full&&nrEl('form',{className:'nr-form',key:edit?.id||'add',onSubmit:e=>{e.preventDefault();const obj=Object.fromEntries(new FormData(e.target));if(!obj.title.trim())return;save(edit?rows.map(x=>x.id===edit.id?{...x,...obj}:x):[...rows,{...obj,id:crypto.randomUUID(),done:false}]);setFilter('الكل');setEdit(null);e.target.reset()}},
+ full&&nrEl('form',{className:'nr-form',key:edit?.id||'add',onSubmit:e=>{e.preventDefault();const obj=Object.fromEntries(new FormData(e.target));if(!obj.title.trim())return;save(edit?rows.map(x=>x.id===edit.id?{...x,...obj}:x):[...rows,{...obj,id:syncId(),done:false}]);setFilter('الكل');setEdit(null);e.target.reset()}},
  nrEl('label',null,'المهمة',nrEl('input',{name:'title',required:true,maxLength:120,pattern:'.*\\S.*',defaultValue:edit?.title,placeholder:'مثلاً تأكيد حجز القاعة'})),nrEl('label',null,'المسؤول',nrEl('select',{name:'who',defaultValue:edit?.who},...['سوا','نور','رحمة'].map(x=>nrEl('option',{key:x},x)))),nrEl('label',null,'الموعد',nrEl('input',{type:'date',required:true,name:'date',defaultValue:edit?.date,max:WDATE})),nrEl('button',{className:'nr-btn'},edit?'حفظ التعديل':'+ إضافة مهمة'),edit&&nrEl('button',{type:'button',onClick:()=>setEdit(null)},'إلغاء')),
  full&&nrEl('div',{className:'nr-filters'},...['الكل','نور','رحمة','سوا','المتبقي','تمت'].map(x=>nrEl('button',{key:x,'aria-pressed':x===filter,onClick:()=>setFilter(x)},x))),
  ...sorted.slice(0,full?undefined:3).map(x=>nrEl('div',{className:'nr-line',key:x.id},nrEl('label',null,nrEl('input',{type:'checkbox',checked:x.done,onChange:()=>save(rows.map(t=>t.id===x.id?{...t,done:!t.done}:t))}),nrEl('span',null,nrEl(x.done?'s':'b',null,x.title),nrEl('small',null,x.who+'  ·  '+new Date(x.date+'T12:00:00').toLocaleDateString('ar-EG',{day:'numeric',month:'long'})))),full&&nrEl('button',{onClick:()=>setEdit(x)},'تعديل'),full&&nrEl('button',{onClick:()=>{if(confirm('حذف المهمة؟')){save(rows.filter(t=>t.id!==x.id));setEdit(null)}}},'حذف'))),
@@ -141,7 +141,7 @@ function localDirectory(){
  const [rows,update]=l.useState(()=>JSON.parse(localStorage.getItem('gehazy-services')||'[]'))
  l.useEffect(()=>{const refresh=()=>update(syncRows('gehazy-services'));window.addEventListener('gehazy-services',refresh);return()=>window.removeEventListener('gehazy-services',refresh)},[]);function save(next){localStorage.setItem('gehazy-services',JSON.stringify(next));update(next);syncQueue()}
  return D.jsxs('section',{children:[D.jsx('h1',{className:'page-title',children:'موردين الفرح'}),D.jsx('p',{children:'سجّلي بيانات الموردين ومواعيدك هنا. التسجيل للتذكير ومش بيبعت طلب حجز.'}),
- D.jsxs('form',{className:'card entry',onSubmit:e=>{e.preventDefault();save([...rows,{...Object.fromEntries(new FormData(e.target)),id:crypto.randomUUID()}]);e.target.reset()},children:[
+ D.jsxs('form',{className:'card entry',onSubmit:e=>{e.preventDefault();save([...rows,{...Object.fromEntries(new FormData(e.target)),id:syncId()}]);e.target.reset()},children:[
  ...['الخدمة واسم المورد','رقم التليفون','المعاد','السعر والملاحظات'].map((name,i)=>D.jsxs('label',{className:'field',children:[name,D.jsx('input',{name:String(i),required:i===0,type:['text','tel','date','text'][i],maxLength:160})]},i)),D.jsx('button',{className:'primary',children:'إضافة'})]}),
  ...rows.map((row,i)=>D.jsxs('article',{className:'card entry',children:[D.jsx('strong',{children:row[0]}),D.jsx('p',{children:[row[1],row[2],row[3]].filter(Boolean).join(' · ')}),D.jsx('button',{className:'secondary',onClick:()=>{if(confirm('حذف الخدمة دي؟'))save(rows.filter((_,j)=>j!==i))},children:'حذف'})]},i))]})
 }
@@ -175,7 +175,7 @@ function syncPanel(){
  l.useEffect(()=>{const show=()=>set(syncStatus);show();window.addEventListener('nr-status',show);return()=>window.removeEventListener('nr-status',show)},[])
  const linked=localStorage.getItem(syncAccess)
  return nrEl('div',{className:'nr-sync'+(linked?'':' nr-off')},nrEl('span',{role:'status'},message||(linked?'جاري الاتصال…':'غير مربوط · اختياراتك مش هتظهر للطرف التاني')),nrEl('button',{type:'button',onClick:()=>{
- if(linked&&message!=='رابط المشاركة غير صالح'){syncRun();return}
+ if(linked&&message!=='رابط المشاركة غير صالح'){if(!syncRunning){syncFault=false;syncSay('جاري التحقق من التحديثات…');syncRun()}return}
  const raw=prompt('الصقي رابط المشاركة الخاص بيكم أو رمز الربط')
  const key=raw?.trim().split('#pair=').pop()?.split(/[?& ]/)[0]
  if(key&&/^[a-f0-9]{32}$/i.test(key)){localStorage.setItem(syncAccess,key.toLowerCase());syncRun()}else if(raw)syncSay('الرابط ناقص · الصقي رابط الربط كاملًا')
@@ -187,9 +187,10 @@ function syncQueue(){
  clearTimeout(syncTimer);syncTimer=setTimeout(syncRun,300)
 }
 const syncJSON=JSON.stringify
+function syncId(){return Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('')}
 function syncRows(key){
  let arr=JSON.parse(localStorage.getItem(key)||'[]')
- if(arr.some(x=>!x.id)){arr=arr.map(x=>x.id?x:{...x,id:crypto.randomUUID()});localStorage.setItem(key,syncJSON(arr))}
+ if(arr.some(x=>!x.id)){arr=arr.map(x=>x.id?x:{...x,id:syncId()});localStorage.setItem(key,syncJSON(arr))}
  return arr
 }
 function syncSnapshot(){
@@ -219,20 +220,52 @@ function syncApply(next){
  if(syncJSON(here[part])!==syncJSON(next[part])){localStorage.setItem(key,syncJSON(next[part]));window.dispatchEvent(new Event(key))}
  }
 }
+let lastSyncEnd=0,syncFault=false
+function syncXHR(body){
+ return new Promise((resolve,reject)=>{
+ const req=new XMLHttpRequest()
+ req.open('POST',syncEndpoint,true)
+ req.setRequestHeader('Content-Type','text/plain')
+ req.withCredentials=false
+ req.timeout=20000
+ req.onerror=()=>reject(Error('network'))
+ req.onabort=req.ontimeout=()=>reject(Error('timeout'))
+ req.onload=()=>{
+ if(req.status!==200)return reject(Error('HTTP '+req.status))
+ try{resolve(JSON.parse(req.responseText))}catch{reject(Error('format'))}
+ }
+ req.send(body)
+ })
+}
+async function syncTransport(payload){
+ const body=syncJSON(payload)
+ let timer
+ try{
+ const controller=new AbortController()
+ timer=setTimeout(()=>controller.abort(),15000)
+ const response=await fetch(syncEndpoint,{method:'POST',credentials:'omit',headers:{'Content-Type':'text/plain'},body,signal:controller.signal})
+ if(!response.ok)throw Error('HTTP '+response.status)
+ return await response.json()
+ }catch(error){
+ if(typeof XMLHttpRequest==='undefined')throw error
+ syncSay('الاتصال بطيء أو متعذّر · بنجرّب طريقة تانية…')
+ return await syncXHR(body)
+ }finally{clearTimeout(timer)}
+}
 async function syncRun(){
- const key=localStorage.getItem(syncAccess)
- if(!key)return
- if(syncRunning){syncAgain=true;return}
+ if(syncRunning)return
  syncRunning=true
  try{
+ const key=localStorage.getItem(syncAccess)
+ if(!key)return
  const saved=JSON.parse(localStorage.getItem(syncBase)||'null')
  const current=syncSnapshot()
  const send=saved&&syncJSON(saved.state)!==syncJSON(current)
- syncSay(send?'جاري حفظ التعديلات…':'جاري التحقق من التحديثات…')
- const resp=await fetch(syncEndpoint,{method:'POST',credentials:'omit',referrerPolicy:'no-referrer',body:syncJSON({key,version:send?saved.version:-1,write:send?current:undefined}),signal:AbortSignal.timeout(25000)})
- const reply=await resp.json()
+ if(!syncFault&&(send||!syncStatus.startsWith('✓')))syncSay(send?'جاري حفظ التعديلات…':'جاري التحقق من التحديثات…')
+ const reply=await syncTransport({key,version:send?saved.version:-1,write:send?current:undefined})
+ syncFault=false
  if(reply.error==='denied'){syncSay('رابط المشاركة غير صالح');return}
- if(reply.error||!Number.isInteger(reply.version))throw Error()
+ if(reply.error||!Number.isInteger(reply.version))throw Error(reply.error||'format')
  const remote=reply.saved?current:reply.state||saved?.state||{data:{items:{}},tasks:[],services:[]}
  if(reply.state)syncApply(syncedState(saved?.state,syncSnapshot(),remote))
  const finalState=syncSnapshot()
@@ -240,11 +273,15 @@ async function syncRun(){
  localStorage.setItem(syncBase,syncJSON({version:reply.version,state:remote}))
  if(syncJSON(syncSnapshot())!==syncJSON(remote)){syncAgain=true;syncSay('بانتظار حفظ آخر تعديل')}
  else syncSay('✓ متزامن · '+M(Object.values(remote.data.items).filter(x=>x.d===1).length)+' محدد · '+new Date().toLocaleTimeString('ar-EG',{hour:'2-digit',minute:'2-digit'}))
- }catch{syncSay('محفوظ على الجهاز · تعذرت المزامنة، هنعيد المحاولة')}
- finally{syncRunning=false;if(syncAgain){syncAgain=false;syncQueue()}}
+ }catch(err){
+ syncFault=true
+ const reason=({network:'تعذر الاتصال بخدمة Google · NET',timeout:'انتهت مهلة الاتصال · TIME',format:'رد غير متوقع من الخدمة · DATA',busy:'الخدمة مشغولة · BUSY',limit:'المساحة السحابية ممتلئة · FULL'})[err.message]||({QuotaExceededError:'مساحة الجهاز ممتلئة · SPACE',SecurityError:'التخزين غير متاح · STORE',SyntaxError:'تعذر قراءة بيانات الجهاز · JSON'})[err.name]||'تعذرت المزامنة · '+(err.message?.startsWith('HTTP ')?err.message:err.name)
+ syncSay(reason+' · هنعيد المحاولة')
+ }
+ finally{lastSyncEnd=Date.now();syncRunning=false;if(syncAgain&&!syncFault){syncAgain=false;syncQueue()}}
 }
 window.addEventListener('pageshow',ev=>{if(ev.persisted)syncRun()});setTimeout(syncRun,450)
-setInterval(()=>{if(!document.hidden)syncRun()},7000)
+setInterval(()=>{if(!document.hidden&&!syncRunning&&Date.now()-lastSyncEnd>=(syncFault?20000:7000))syncRun()},1000)
 window.addEventListener('online',syncRun)
 document.addEventListener('visibilitychange',()=>{if(!document.hidden||syncStatus.includes('بانتظار'))syncRun()})
 
