@@ -1,18 +1,1 @@
-{
-  "name": "دليل العروسة الذكي",
-  "short_name": "دليل العروسة",
-  "description": "جهازك خطوة خطوة، بهدوء وفي إيدك.",
-  "lang": "ar",
-  "dir": "rtl",
-  "start_url": "./",
-  "scope": "./",
-  "display": "standalone",
-  "orientation": "portrait",
-  "background_color": "#fbf6f4",
-  "theme_color": "#6e1d3f",
-  "icons": [
-    { "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "./icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "./icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
-  ]
-}
+{"name": "تجهيزات فرح نور ورحمة", "short_name": "فرحنا", "description": "رحمومتي ❤️❤️", "lang": "ar", "dir": "rtl", "start_url": "./", "scope": "./", "display": "standalone", "orientation": "portrait", "background_color": "#faf7f2", "theme_color": "#50152b", "icons": [{"src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"}, {"src": "./icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"}, {"src": "./icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}]}
